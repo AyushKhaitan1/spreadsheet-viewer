@@ -19,7 +19,7 @@ export default function UploadView({ onUploadFile, onLoadSample, loading, error 
             <FileSpreadsheet className="w-5 h-5" />
           </div>
           <span className="text-xl font-semibold tracking-tight text-slate-900">
-            Harbor Spreadsheet Viewer
+            Spreadsheet Viewer
           </span>
         </div>
 

@@ -22,12 +22,9 @@ function computeColumnWidth(col, profile) {
 export default function SpreadsheetTable({
   workbookId,
   sheet,
-  viewMode,
   formulaMode,
   headerRow,
   searchQuery,
-  showHiddenRows,
-  showHiddenCols,
   selectedCell,
   onSelectCell,
 }) {
@@ -44,11 +41,10 @@ export default function SpreadsheetTable({
   const hiddenColsSet = useMemo(() => new Set(sheet.hiddenCols || []), [sheet.hiddenCols]);
   const blankRowsSet = useMemo(() => new Set(sheet.blankRowIndices || []), [sheet.blankRowIndices]);
 
-  // Visible columns (preserve all columns when showHiddenCols is true)
+  // Always preserve every column (including hidden columns, marked visually)
   const visibleCols = useMemo(() => {
     const cols = [];
     for (let c = 0; c < sheet.colCount; c++) {
-      if (!showHiddenCols && hiddenColsSet.has(c)) continue;
       cols.push({
         col: c,
         letter: colIndexToLetter(c),
@@ -58,7 +54,7 @@ export default function SpreadsheetTable({
       });
     }
     return cols;
-  }, [sheet.colCount, sheet.columnProfiles, hiddenColsSet, showHiddenCols]);
+  }, [sheet.colCount, sheet.columnProfiles, hiddenColsSet]);
 
   const totalWidth = useMemo(
     () => ROW_NUM_WIDTH + visibleCols.reduce((sum, c) => sum + c.width, 0),
@@ -90,8 +86,8 @@ export default function SpreadsheetTable({
     setRowsByPos(new Map());
     requestedPagesRef.current = new Set();
 
-    // Fetch banner + header rows once for Table mode
-    if (viewMode === 'table' && headerRow !== null && !searchQuery) {
+    // Fetch banner + header rows once above the table
+    if (headerRow !== null && !searchQuery) {
       const topLimit = Math.min(sheet.rowCount, headerRow + 1);
       if (topLimit > 0) {
         fetch(
@@ -106,7 +102,7 @@ export default function SpreadsheetTable({
           })
           .catch(() => {});
       }
-    } else if (viewMode === 'table' && headerRow !== null && searchQuery) {
+    } else if (headerRow !== null && searchQuery) {
       fetch(
         `/api/workbooks/${workbookId}/sheets/${sheet.index}/rows?offset=${headerRow}&limit=1&includeHidden=true`,
         { signal: controller.signal },
@@ -121,11 +117,11 @@ export default function SpreadsheetTable({
     }
 
     // Load first page immediately
-    const initialOffset = !searchQuery && viewMode === 'table' && headerRow !== null ? headerRow + 1 : 0;
+    const initialOffset = !searchQuery && headerRow !== null ? headerRow + 1 : 0;
     const params = new URLSearchParams({
       offset: String(initialOffset),
       limit: String(PAGE_SIZE),
-      includeHidden: String(showHiddenRows),
+      includeHidden: 'true',
     });
     if (searchQuery) {
       params.set('search', searchQuery);
@@ -140,14 +136,13 @@ export default function SpreadsheetTable({
       .then((r) => r.json())
       .then((data) => {
         const nextTotal =
-          !searchQuery && viewMode === 'table' && headerRow !== null
+          !searchQuery && headerRow !== null
             ? Math.max(0, data.totalRows - (headerRow + 1))
             : data.totalRows;
         setTotalRows(nextTotal);
         setRowsByPos(() => {
           const map = new Map();
           (data.rows || []).forEach((row, idx) => {
-            // Skip duplicate header row when searching
             map.set(idx, row);
           });
           return map;
@@ -159,7 +154,7 @@ export default function SpreadsheetTable({
       });
 
     return () => controller.abort();
-  }, [workbookId, sheet.index, sheet.rowCount, viewMode, headerRow, searchQuery, showHiddenRows]);
+  }, [workbookId, sheet.index, sheet.rowCount, headerRow, searchQuery]);
 
   // Fetch additional pages as the user scrolls through a huge sheet
   const fetchPage = useCallback(
@@ -167,14 +162,13 @@ export default function SpreadsheetTable({
       if (requestedPagesRef.current.has(pageIndex)) return;
       requestedPagesRef.current.add(pageIndex);
 
-      const baseOffset =
-        !searchQuery && viewMode === 'table' && headerRow !== null ? headerRow + 1 : 0;
+      const baseOffset = !searchQuery && headerRow !== null ? headerRow + 1 : 0;
       const offset = baseOffset + pageIndex * PAGE_SIZE;
 
       const params = new URLSearchParams({
         offset: String(offset),
         limit: String(PAGE_SIZE),
-        includeHidden: String(showHiddenRows),
+        includeHidden: 'true',
       });
       if (searchQuery) params.set('search', searchQuery);
 
@@ -196,7 +190,7 @@ export default function SpreadsheetTable({
           requestedPagesRef.current.delete(pageIndex);
         });
     },
-    [workbookId, sheet.index, viewMode, headerRow, searchQuery, showHiddenRows],
+    [workbookId, sheet.index, headerRow, searchQuery],
   );
 
   // Virtualizer for rows (keeps DOM tiny even at 100,000+ rows!)
@@ -225,8 +219,8 @@ export default function SpreadsheetTable({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden bg-white">
-      {/* Banner / title rows above auto-detected header (in Table mode) */}
-      {viewMode === 'table' && bannerRows.length > 0 && (
+      {/* Banner / title rows above auto-detected header */}
+      {bannerRows.length > 0 && (
         <div className="border-b border-slate-200 bg-slate-50/80 px-4 py-2 space-y-0.5 shrink-0">
           {bannerRows.map((br) => {
             const texts = Object.values(br.cells || {})
@@ -265,14 +259,10 @@ export default function SpreadsheetTable({
               #
             </div>
             {visibleCols.map((colInfo) => {
-              const hCell =
-                viewMode === 'table' && headerDataRow
-                  ? headerDataRow.cells?.[colInfo.col]
-                  : null;
+              const hCell = headerDataRow ? headerDataRow.cells?.[colInfo.col] : null;
               const isNum =
-                viewMode === 'table' &&
-                (colInfo.profile?.dominantKind === 'number' ||
-                  colInfo.profile?.dominantKind === 'percent');
+                colInfo.profile?.dominantKind === 'number' ||
+                colInfo.profile?.dominantKind === 'percent';
 
               return (
                 <div
@@ -293,7 +283,7 @@ export default function SpreadsheetTable({
                       </span>
                     )}
                   </div>
-                  {viewMode === 'table' && headerRow !== null && (
+                  {headerRow !== null && (
                     <div
                       className={`text-xs font-semibold text-slate-800 truncate mt-0.5 ${
                         isNum ? 'text-right' : 'text-left'
@@ -328,8 +318,6 @@ export default function SpreadsheetTable({
                 const isBlankInside =
                   actualRowIdx !== undefined && rowData?.isEmpty && blankRowsSet.has(actualRowIdx);
                 const isHiddenRow = rowData?.hidden;
-                const isHeaderHighlight =
-                  viewMode === 'grid' && headerRow !== null && actualRowIdx === headerRow;
 
                 return (
                   <div
@@ -346,17 +334,15 @@ export default function SpreadsheetTable({
                     className={`flex border-b border-slate-100 ${
                       isHiddenRow
                         ? 'bg-amber-50/40'
-                        : isHeaderHighlight
-                          ? 'bg-slate-50 font-semibold'
-                          : isBlankInside
-                            ? 'bg-slate-50/70'
-                            : 'bg-white hover:bg-slate-50/70'
+                        : isBlankInside
+                          ? 'bg-slate-50/70'
+                          : 'bg-white hover:bg-slate-50/70'
                     }`}
                   >
-                    {/* Sticky Row Number */}
+                    {/* Sticky Row Number (top-aligned for multi-line rows) */}
                     <div
                       style={{ width: ROW_NUM_WIDTH }}
-                      className={`shrink-0 sticky left-0 z-10 border-r border-slate-200 px-1.5 py-1.5 font-mono text-[11px] flex items-center justify-end gap-1 select-none ${
+                      className={`shrink-0 sticky left-0 z-10 border-r border-slate-200 px-1.5 py-1.5 font-mono text-[11px] flex items-start justify-end gap-1 select-none ${
                         isHiddenRow
                           ? 'bg-amber-50 text-amber-700'
                           : isBlankInside

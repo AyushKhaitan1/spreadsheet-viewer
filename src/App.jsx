@@ -6,56 +6,42 @@ import {
   Download,
   ShieldCheck,
   EyeOff,
-  Table2,
-  Grid3x3,
   FunctionSquare,
   X,
 } from 'lucide-react';
 import UploadView from './components/UploadView.jsx';
 import SpreadsheetTable from './components/SpreadsheetTable.jsx';
-import IntegritySummary from './components/IntegritySummary.jsx';
 import CellInspector from './components/CellInspector.jsx';
 import { formatBytes } from './lib/colLetter.js';
 
 export default function App() {
   const [workbook, setWorkbook] = useState(null);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
-  const [viewMode, setViewMode] = useState('table'); // 'table' | 'grid'
   const [formulaMode, setFormulaMode] = useState('values'); // 'values' | 'formulas'
-  const [headerRowOverride, setHeaderRowOverride] = useState(undefined); // undefined = auto
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showHiddenRows, setShowHiddenRows] = useState(true);
-  const [showHiddenCols, setShowHiddenCols] = useState(true);
-  const [showAudit, setShowAudit] = useState(false);
   const [selected, setSelected] = useState(null); // { cell, mergeRef, headerName }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const replaceFileInputRef = useRef(null);
 
-  // Debounce search so huge sheets stay snappy
+  // Debounce search so large sheets stay responsive
   useEffect(() => {
     const timer = setTimeout(() => setSearchQuery(searchInput.trim()), 200);
     return () => clearTimeout(timer);
   }, [searchInput]);
 
   const activeSheet = workbook?.sheets?.[activeSheetIdx] || null;
-  const effectiveHeaderRow =
-    headerRowOverride !== undefined
-      ? headerRowOverride
-      : activeSheet?.headerDetection?.headerRow ?? null;
+  const headerRow = activeSheet?.headerDetection?.headerRow ?? null;
 
   function applyWorkbook(data) {
     setWorkbook(data);
     setActiveSheetIdx(0);
-    setHeaderRowOverride(undefined);
     setSearchInput('');
     setSearchQuery('');
     setSelected(null);
     setError('');
-    setShowAudit(false);
-    setViewMode('table');
     setFormulaMode('values');
   }
 
@@ -104,7 +90,6 @@ export default function App() {
       if (!res.ok) throw new Error(data.error || 'Could not re-parse CSV.');
       setWorkbook(data);
       setSelected(null);
-      setHeaderRowOverride(undefined);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -123,13 +108,11 @@ export default function App() {
     );
   }
 
-  const hasHiddenContent =
-    activeSheet.stats.hiddenRowCount > 0 || activeSheet.stats.hiddenColCount > 0;
   const hasFormulas = activeSheet.stats.formulaCells > 0;
 
   return (
     <div className="h-screen flex flex-col bg-slate-50 overflow-hidden">
-      {/* Hidden input for "Upload another" */}
+      {/* Hidden input for uploading a new file */}
       <input
         ref={replaceFileInputRef}
         type="file"
@@ -148,35 +131,23 @@ export default function App() {
           <div className="w-7 h-7 rounded-md bg-slate-900 text-white flex items-center justify-center shrink-0">
             <FileSpreadsheet className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-slate-900 truncate">
-                {workbook.fileName}
-              </span>
-              <span className="text-[11px] font-mono text-slate-400 shrink-0">
-                {formatBytes(workbook.fileSize)}
-              </span>
-            </div>
+          <div className="min-w-0 flex items-center gap-2">
+            <span className="text-sm font-semibold text-slate-900 truncate">
+              {workbook.fileName}
+            </span>
+            <span className="text-[11px] font-mono text-slate-400 shrink-0">
+              {formatBytes(workbook.fileSize)}
+            </span>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Compact integrity check button */}
-          <button
-            type="button"
-            onClick={() => setShowAudit((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium transition cursor-pointer ${
-              showAudit
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             <span className="font-mono">{workbook.totals.nonEmptyCells.toLocaleString()}</span>
-            <span className="hidden sm:inline">cells preserved</span>
-          </button>
+            <span className="hidden sm:inline">cells loaded</span>
+          </span>
 
-          {/* Export active sheet as UTF-8 BOM CSV */}
           <a
             href={`/api/workbooks/${workbook.id}/sheets/${activeSheet.index}/export.csv`}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -185,7 +156,6 @@ export default function App() {
             <span className="hidden sm:inline">Export CSV</span>
           </a>
 
-          {/* Upload another file */}
           <button
             type="button"
             onClick={() => replaceFileInputRef.current?.click()}
@@ -197,16 +167,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Collapsible Data Check Summary */}
-      {showAudit && (
-        <IntegritySummary
-          sheet={activeSheet}
-          workbook={workbook}
-          onClose={() => setShowAudit(false)}
-        />
-      )}
-
-      {/* Minimal Toolbar */}
+      {/* Simple Toolbar */}
       <div className="shrink-0 px-4 py-2 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {/* Search input */}
@@ -216,8 +177,8 @@ export default function App() {
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search cells or formulas..."
-              className="pl-8 pr-7 py-1 text-xs rounded-md border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 w-52 sm:w-64"
+              placeholder="Search table..."
+              className="pl-8 pr-7 py-1 text-xs rounded-md border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 w-56 sm:w-64"
             />
             {searchInput && (
               <button
@@ -231,57 +192,7 @@ export default function App() {
             )}
           </div>
 
-          {/* Table vs Raw Grid toggle */}
-          <div className="inline-flex rounded-md border border-slate-200 p-0.5 bg-slate-50">
-            <button
-              type="button"
-              onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium cursor-pointer ${
-                viewMode === 'table'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Table2 className="w-3.5 h-3.5" />
-              Table
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('grid')}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium cursor-pointer ${
-                viewMode === 'grid'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <Grid3x3 className="w-3.5 h-3.5" />
-              Raw grid
-            </button>
-          </div>
-
-          {/* Header row selector (Table mode) */}
-          {viewMode === 'table' && (
-            <label className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-              <span>Header row:</span>
-              <select
-                value={effectiveHeaderRow === null ? 'none' : String(effectiveHeaderRow)}
-                onChange={(e) =>
-                  setHeaderRowOverride(e.target.value === 'none' ? null : parseInt(e.target.value, 10))
-                }
-                className="text-xs rounded-md border border-slate-200 bg-white px-1.5 py-1 text-slate-700 font-mono"
-              >
-                <option value="none">None</option>
-                {Array.from({ length: Math.min(20, activeSheet.rowCount) }, (_, i) => (
-                  <option key={i} value={String(i)}>
-                    Row {i + 1}
-                    {activeSheet.headerDetection?.headerRow === i ? ' (auto)' : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {/* Formulas toggle (only shown when sheet has formulas) */}
+          {/* Toggle formulas only when the sheet actually has formulas */}
           {hasFormulas && (
             <button
               type="button"
@@ -298,29 +209,9 @@ export default function App() {
               {formulaMode === 'formulas' ? 'Showing formulas' : 'Show formulas'}
             </button>
           )}
-
-          {/* Hidden rows/cols toggle (only when hidden rows/cols exist) */}
-          {hasHiddenContent && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !(showHiddenRows && showHiddenCols);
-                setShowHiddenRows(next);
-                setShowHiddenCols(next);
-              }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-medium cursor-pointer ${
-                showHiddenRows && showHiddenCols
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-white border-slate-200 text-slate-600'
-              }`}
-            >
-              <EyeOff className="w-3.5 h-3.5" />
-              {showHiddenRows && showHiddenCols ? 'Showing hidden' : 'Hidden rows/cols off'}
-            </button>
-          )}
         </div>
 
-        {/* CSV encoding & delimiter controls (only for CSV files) */}
+        {/* Encoding & delimiter selectors (shown only for CSV files) */}
         {workbook.csvMeta && (
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <select
@@ -358,17 +249,21 @@ export default function App() {
         )}
       </div>
 
-      {/* Main Content Area: Virtualized Table + Optional Cell Inspector */}
+      {/* Warning banner only if the file needed encoding fallback etc. */}
+      {workbook.warnings?.length > 0 && (
+        <div className="shrink-0 bg-amber-50 border-b border-amber-200 px-4 py-1.5 text-xs text-amber-800">
+          {workbook.warnings.join(' ')}
+        </div>
+      )}
+
+      {/* Main Table + Optional Cell Inspector */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <SpreadsheetTable
           workbookId={workbook.id}
           sheet={activeSheet}
-          viewMode={viewMode}
           formulaMode={formulaMode}
-          headerRow={effectiveHeaderRow}
+          headerRow={headerRow}
           searchQuery={searchQuery}
-          showHiddenRows={showHiddenRows}
-          showHiddenCols={showHiddenCols}
           selectedCell={selected?.cell || null}
           onSelectCell={(cell, mergeRef, headerName) =>
             setSelected({ cell, mergeRef, headerName })
@@ -385,7 +280,7 @@ export default function App() {
         )}
       </div>
 
-      {/* Bottom Sheet Tabs (Excel-style) */}
+      {/* Bottom Sheet Tabs */}
       <footer className="shrink-0 h-9 px-2 bg-slate-100 border-t border-slate-200 flex items-center gap-1 overflow-x-auto">
         {workbook.sheets.map((s, idx) => {
           const isActive = idx === activeSheetIdx;
@@ -396,7 +291,6 @@ export default function App() {
               type="button"
               onClick={() => {
                 setActiveSheetIdx(idx);
-                setHeaderRowOverride(undefined);
                 setSelected(null);
                 setSearchInput('');
                 setSearchQuery('');
@@ -408,7 +302,7 @@ export default function App() {
               }`}
               title={
                 isHidden
-                  ? `${s.name} (${s.visibility} in source file)`
+                  ? `${s.name} (${s.visibility} sheet preserved)`
                   : `${s.name} (${s.stats.nonEmptyCells.toLocaleString()} cells)`
               }
             >

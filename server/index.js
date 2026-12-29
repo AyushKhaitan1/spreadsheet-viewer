@@ -1,5 +1,5 @@
 /**
- * Express API server for Harbor Spreadsheet Viewer.
+ * Express API server for Spreadsheet Viewer.
  *
  * Endpoints:
  *   GET  /api/health
@@ -247,5 +247,5 @@ if (fs.existsSync(distDir)) {
 }
 
 app.listen(PORT, () => {
-  console.log(`Harbor Spreadsheet Viewer API running at http://localhost:${PORT}`);
+  console.log(`Spreadsheet Viewer API running at http://localhost:${PORT}`);
 });
