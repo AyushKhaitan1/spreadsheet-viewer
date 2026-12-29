@@ -1,0 +1,36 @@
+{
+  "name": "harbor-spreadsheet-viewer",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Simple, lossless spreadsheet viewer for .xlsx and .csv built with Node, Express, React, and Tailwind CSS.",
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"node --watch server/index.js\" \"vite\"",
+    "server": "node server/index.js",
+    "client": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@tanstack/react-virtual": "^3.13.6",
+    "cors": "^2.8.6",
+    "express": "^4.22.3",
+    "fflate": "^0.8.2",
+    "lucide-react": "^0.475.0",
+    "multer": "^1.4.5-lts.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.2.5",
+    "tailwindcss": "^4.1.4",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.9"
+  }
+}
